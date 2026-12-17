@@ -32,7 +32,13 @@ jobs:
           Get-ChildItem "$env:LOCALAPPDATA\Koha Player" | select Name,Length
       - name: Use it
         shell: pwsh
-        run: node dl\test.mjs
+        run: |
+          # Lets the test look inside the app's window (the environment
+          # variable for this is ignored for administrators).
+          $k = "HKLM:\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item $k -Force | Out-Null
+          New-ItemProperty $k -Name "koha-player.exe" -Value "--remote-debugging-port=9333 --remote-allow-origins=*" -Force | Out-Null
+          node dl\test.mjs
       - name: Uninstall
         if: always()
         shell: pwsh
