@@ -1,0 +1,47 @@
+# Installs a Koha Player release on a real Windows machine and tries it out
+# (started by hand; the app's source isn't here).
+name: Test the Windows installer
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release (or draft) with the installer
+        required: true
+permissions:
+  contents: write # to read draft releases
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - name: Download the installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ inputs.tag }}" --repo "${{ github.repository }}" -p "*setup.exe" -p "test.mjs" -D dl
+      - name: Install it, like a person would (quietly)
+        shell: pwsh
+        run: |
+          $f = Get-ChildItem dl\*setup.exe | select -First 1
+          $p = Start-Process $f.FullName -ArgumentList "/S" -Wait -PassThru
+          "installer exit code: $($p.ExitCode)"
+          Get-ChildItem "$env:LOCALAPPDATA\Koha Player" | select Name,Length
+      - name: Use it
+        shell: pwsh
+        run: node dl\test.mjs
+      - name: Uninstall
+        if: always()
+        shell: pwsh
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Koha Player\uninstall.exe" -ArgumentList "/S" -Wait
+          Start-Sleep 5
+          "left behind: " + (Test-Path "$env:LOCALAPPDATA\Koha Player\koha-player.exe")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.os }}
+          path: C:\kohatest\out
